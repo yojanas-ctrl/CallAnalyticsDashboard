@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Call Dashboard - {{ filename }}</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@3.9.1/dist/chart.min.js"></script>
+    <style>
+        body {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 40px 20px;
+        }
+        .card {
+            border: none;
+            border-radius: 10px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+            margin-bottom: 20px;
+        }
+        .card-header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border-radius: 10px 10px 0 0 !important;
+            padding: 25px;
+        }
+        .stats-card {
+            background: white;
+            border-left: 4px solid #667eea;
+            padding: 20px;
+            margin: 10px 0;
+            border-radius: 5px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+            text-align: center;
+        }
+        .stats-card.success {
+            border-left-color: #28a745;
+        }
+        .stats-card.success h3 {
+            color: #28a745;
+        }
+        .stats-card.danger {
+            border-left-color: #dc3545;
+        }
+        .stats-card.danger h3 {
+            color: #dc3545;
+        }
+        .stats-card h3 {
+            color: #667eea;
+            font-weight: 700;
+            margin-bottom: 10px;
+        }
+        .stats-card .value {
+            font-size: 28px;
+            font-weight: 700;
+            color: #333;
+        }
+        .stats-card .label {
+            color: #666;
+            font-size: 14px;
+        }
+        .table {
+            background: white;
+            font-size: 13px;
+        }
+        .btn-back {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border: none;
+            color: white;
+        }
+        .btn-back:hover {
+            background: linear-gradient(135deg, #764ba2 0%, #667eea 100%);
+            color: white;
+        }
+        h1 {
+            color: white;
+            font-weight: 700;
+        }
+        .chart-container {
+            position: relative;
+            height: 300px;
+            margin: 20px 0;
+        }
+        .header-actions {
+            display: flex;
+            gap: 10px;
+            margin-top: 15px;
+            flex-wrap: wrap;
+        }
+        .badge-custom {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 8px 12px;
+            border-radius: 5px;
+            font-size: 14px;
+        }
+        .concurrent-item {
+            background: #f8f9ff;
+            border-left: 3px solid #667eea;
+            padding: 15px;
+            margin: 10px 0;
+            border-radius: 4px;
+        }
+        .concurrent-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+            font-weight: 600;
+        }
+        .concurrent-badge {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 4px 10px;
+            border-radius: 20px;
+            font-size: 12px;
+        }
+        .call-row {
+            padding: 8px;
+            background: white;
+            margin: 5px 0;
+            border-left: 2px solid #ddd;
+            font-size: 12px;
+            border-radius: 3px;
+        }
+        .direction-in {
+            border-left-color: #28a745;
+        }
+        .direction-out {
+            border-left-color: #667eea;
+        }
+        .disposition-completed {
+            color: #28a745;
+            font-weight: 600;
+        }
+        .disposition-failed {
+            color: #dc3545;
+            font-weight: 600;
+        }
+        .disposition-answered {
+            color: #ffc107;
+            font-weight: 600;
+        }
+        .top-list {
+            list-style: none;
+            padding: 0;
+        }
+        .top-list li {
+            padding: 10px;
+            background: #f8f9ff;
+            margin: 5px 0;
+            border-left: 3px solid #667eea;
+            border-radius: 4px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .metric-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container-lg">
+        <div class="card">
+            <div class="card-header">
+                <div class="d-flex justify-content-between align-items-start">
+                    <div>
+                        <h1 class="mb-2">📊 Call Analytics Dashboard</h1>
+                        <p class="mb-0" style="font-size: 14px; opacity: 0.9;">Comprehensive Call Analytics | File: {{ filename }}</p>
+                    </div>
+                    <div class="header-actions">
+                        <a href="{{ url_for('success_calls', filename=filename) }}" class="btn btn-light btn-sm">✅ Success Calls</a>
+                        <a href="{{ url_for('view_file', filename=filename) }}" class="btn btn-light btn-sm">← Full View</a>
+                        <a href="{{ url_for('pdf_dashboard', filename=filename) }}" class="btn btn-light btn-sm" title="Download PDF Report">📥 PDF Report</a>
+                        <a href="{{ url_for('index') }}" class="btn btn-light btn-sm">← Home</a>
+                    </div>
+                </div>
+            </div>
+            <div class="card-body p-5">
+                
+                <!-- Primary Metrics -->
+                <h4 class="mb-4">📈 Call Summary Metrics</h4>
+                <div class="metric-grid">
+                    <div class="stats-card">
+                        <h3>{{ stats.total_calls }}</h3>
+                        <span class="label">Total Calls</span>
+                    </div>
+                    <div class="stats-card success">
+                        <h3>{{ stats.success_calls }}</h3>
+                        <span class="label">Success Calls</span>
+                    </div>
+                    <div class="stats-card success">
+                        <h3>{{ stats.success_rate }}</h3>
+                        <span class="label">Success Rate</span>
+                    </div>
+                    <div class="stats-card danger">
+                        <h3>{{ stats.failed_calls }}</h3>
+                        <span class="label">Failed Calls</span>
+                    </div>
+                    <div class="stats-card danger">
+                        <h3>{{ stats.failed_rate }}</h3>
+                        <span class="label">Failed Rate</span>
+                    </div>
+                    <div class="stats-card">
+                        <h3>{{ stats.avg_duration }}</h3>
+                        <span class="label">Avg Duration</span>
+                    </div>
+                </div>
+
+                <!-- Concurrent Calls Analysis -->
+                <div class="card mt-5">
+                    <div class="card-header">
+                        <h5 class="mb-0">🔄 Concurrent Calls Analysis (Calls Arriving at Same Time)</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="row">
+                            <div class="col-md-4">
+                                <div class="stats-card">
+                                    <h3>{{ stats.total_concurrent_groups }}</h3>
+                                    <span class="label">Time Groups with Multiple Calls</span>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="stats-card">
+                                    <h3>{{ stats.max_concurrent }}</h3>
+                                    <span class="label">Max Concurrent Calls</span>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="stats-card">
+                                    <h3>{{ stats.total_calls }}</h3>
+                                    <span class="label">Total Calls</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <h6 class="mt-4 mb-3">Concurrent Call Distribution:</h6>
+                        <div class="chart-container">
+                            <canvas id="concurrentChart"></canvas>
+                        </div>
+
+                        <div class="table-responsive mt-4">
+                            <table class="table">
+                                <thead>
+                                    <tr>
+                                        <th>Number of Calls</th>
+                                        <th>Frequency</th>
+                                        <th>Percentage</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for calls_count, frequency in stats.concurrent_breakdown.items() %}
+                                    <tr>
+                                        <td><strong>{{ calls_count }} calls</strong></td>
+                                        <td>{{ frequency }} times</td>
+                                        <td>{{ "%.2f"|format((frequency / stats.total_concurrent_groups * 100) if stats.total_concurrent_groups > 0 else 0) }}%</td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Disposition Breakdown -->
+                <div class="row mt-4">
+                    <div class="col-md-6">
+                        <div class="card">
+                            <div class="card-header">
+                                <h5 class="mb-0">📞 Call Disposition Breakdown</h5>
+                            </div>
+                            <div class="card-body">
+                                <div class="chart-container">
+                                    <canvas id="dispositionChart"></canvas>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Direction Breakdown -->
+                    <div class="col-md-6">
+                        <div class="card">
+                            <div class="card-header">
+                                <h5 class="mb-0">➡️ Call Direction Breakdown</h5>
+                            </div>
+                            <div class="card-body">
+                                <div class="chart-container">
+                                    <canvas id="directionChart"></canvas>
+                                </div>
+                                <div class="mt-3">
+                                    {% for direction, count in stats.direction_counts.items() %}
+                                    <div style="padding: 8px; background: #f8f9ff; margin: 5px 0; border-radius: 4px; display: flex; justify-content: space-between;">
+                                        <span><strong>{{ direction|upper }}</strong></span>
+                                        <span class="badge-custom">{{ count }}</span>
+                                    </div>
+                                    {% endfor %}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Calls by Hour -->
+                <div class="card mt-4">
+                    <div class="card-header">
+                        <h5 class="mb-0">⏰ Call Volume by Hour</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="chart-container">
+                            <canvas id="hourChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Top Callers and Callees -->
+                <div class="row mt-4">
+                    <div class="col-md-6">
+                        <div class="card">
+                            <div class="card-header">
+                                <h5 class="mb-0">👤 Top 5 Callers</h5>
+                            </div>
+                            <div class="card-body">
+                                <ul class="top-list">
+                                    {% for caller, count in stats.top_callers.items() %}
+                                    <li>
+                                        <span>{{ caller }}</span>
+                                        <span class="badge-custom">{{ count }}</span>
+                                    </li>
+                                    {% endfor %}
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="col-md-6">
+                        <div class="card">
+                            <div class="card-header">
+                                <h5 class="mb-0">📞 Top 5 Callees</h5>
+                            </div>
+                            <div class="card-body">
+                                <ul class="top-list">
+                                    {% for callee, count in stats.top_callees.items() %}
+                                    <li>
+                                        <span>{{ callee }}</span>
+                                        <span class="badge-custom">{{ count }}</span>
+                                    </li>
+                                    {% endfor %}
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Top Concurrent Times with Details -->
+                <div class="card mt-4">
+                    <div class="card-header">
+                        <h5 class="mb-0">🔔 Top Concurrent Call Times (Top 10)</h5>
+                    </div>
+                    <div class="card-body">
+                        {% for item in stats.top_concurrent_times %}
+                        <div class="concurrent-item">
+                            <div class="concurrent-header">
+                                <span>⏱️ {{ item.time }}</span>
+                                <span class="concurrent-badge">{{ item.count }} concurrent calls</span>
+                            </div>
+                            <div>
+                                {% for call in item.calls %}
+                                <div class="call-row {% if call.call_direction == 'in' %}direction-in{% else %}direction-out{% endif %}">
+                                    <span class="badge" style="background-color: {% if call.call_direction == 'in' %}#28a745{% else %}#667eea{% endif %}; color: white;">{{ call.call_direction|upper }}</span>
+                                    <span class="ms-2"><strong>{{ call.caller }}</strong> → <strong>{{ call.callee }}</strong></span>
+                                    <span class="ms-2 disposition-{{ call.disposition|lower|replace('_', '-')|replace(' ', '-') }}">{{ call.disposition }}</span>
+                                </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Disposition Chart
+        const dispositionCtx = document.getElementById('dispositionChart').getContext('2d');
+        const dispositionData = {{ stats.disposition_counts|tojson }};
+        const colors = ['#28a745', '#dc3545', '#ffc107', '#667eea', '#764ba2', '#17a2b8'];
+        new Chart(dispositionCtx, {
+            type: 'doughnut',
+            data: {
+                labels: Object.keys(dispositionData),
+                datasets: [{
+                    data: Object.values(dispositionData),
+                    backgroundColor: colors.slice(0, Object.keys(dispositionData).length),
+                    borderColor: 'white',
+                    borderWidth: 2
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        position: 'bottom'
+                    }
+                }
+            }
+        });
+
+        // Direction Chart
+        const directionCtx = document.getElementById('directionChart').getContext('2d');
+        const directionData = {{ stats.direction_counts|tojson }};
+        new Chart(directionCtx, {
+            type: 'doughnut',
+            data: {
+                labels: Object.keys(directionData),
+                datasets: [{
+                    data: Object.values(directionData),
+                    backgroundColor: ['#28a745', '#667eea'],
+                    borderColor: 'white',
+                    borderWidth: 2
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        position: 'bottom'
+                    }
+                }
+            }
+        });
+
+        // Hour Chart
+        const hourCtx = document.getElementById('hourChart').getContext('2d');
+        const hourData = {{ stats.calls_by_hour|tojson }};
+        const hours = Object.keys(hourData).map(h => h + ':00');
+        const counts = Object.values(hourData);
+        new Chart(hourCtx, {
+            type: 'bar',
+            data: {
+                labels: hours,
+                datasets: [{
+                    label: 'Calls',
+                    data: counts,
+                    backgroundColor: '#667eea',
+                    borderColor: '#764ba2',
+                    borderWidth: 2
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        display: true,
+                        position: 'bottom'
+                    }
+                },
+                scales: {
+                    y: {
+                        beginAtZero: true
+                    }
+                }
+            }
+        });
+
+        // Concurrent Calls Chart
+        const concurrentCtx = document.getElementById('concurrentChart').getContext('2d');
+        const concurrentData = {{ stats.concurrent_breakdown|tojson }};
+        new Chart(concurrentCtx, {
+            type: 'bar',
+            data: {
+                labels: Object.keys(concurrentData).map(k => k + ' calls'),
+                datasets: [{
+                    label: 'Frequency',
+                    data: Object.values(concurrentData),
+                    backgroundColor: '#667eea',
+                    borderColor: '#764ba2',
+                    borderWidth: 2
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        display: true,
+                        position: 'bottom'
+                    }
+                },
+                scales: {
+                    y: {
+                        beginAtZero: true
+                    }
+                }
+            }
+        });
+    </script>
+</body>
+</html>
