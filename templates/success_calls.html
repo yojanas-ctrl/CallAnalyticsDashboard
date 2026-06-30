@@ -123,7 +123,7 @@
                     <div class="header-actions">
                         <a href="{{ url_for('view_file', filename=filename) }}" class="btn btn-light btn-sm">← Full View</a>
                         <a href="{{ url_for('call_dashboard', filename=filename) }}" class="btn btn-light btn-sm">📊 Dashboard</a>
-                        <a href="{{ url_for('pdf_success', filename=filename) }}" class="btn btn-light btn-sm" title="Download PDF Report">📥 PDF Report</a>
+                        <a href="{{ url_for('pdf_dashboard', filename=filename) }}" class="btn btn-light btn-sm" title="Export dashboard as PDF">📥 Export PDF</a>
                         <a href="{{ url_for('index') }}" class="btn btn-light btn-sm">← Home</a>
                     </div>
                 </div>
@@ -149,6 +149,18 @@
                         <div class="stats-card">
                             <h3>{{ stats.total_calls }}</h3>
                             <span class="label">Total Calls</span>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="stats-card">
+                            <h3>{{ stats.failed_count }}</h3>
+                            <span class="label">Failed Calls</span>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="stats-card">
+                            <h3>{{ stats.incoming_calls }}</h3>
+                            <span class="label">Incoming Calls Received</span>
                         </div>
                     </div>
                     <div class="col-md-3">

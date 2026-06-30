@@ -32,6 +32,76 @@ def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
 
 
+def build_report_banner(story, title, subtitle, summary_text, accent_color, styles, generated_at):
+    """Create a more polished banner for PDF reports."""
+    title_style = ParagraphStyle(
+        'ReportTitle',
+        parent=styles['Heading1'],
+        fontSize=22,
+        textColor=accent_color,
+        spaceAfter=6,
+        alignment=TA_CENTER,
+        fontName='Helvetica-Bold'
+    )
+    subtitle_style = ParagraphStyle(
+        'ReportSubtitle',
+        parent=styles['Normal'],
+        fontSize=9,
+        textColor=colors.HexColor('#4a5568'),
+        spaceAfter=4,
+        alignment=TA_CENTER
+    )
+    summary_style = ParagraphStyle(
+        'ReportSummary',
+        parent=styles['Normal'],
+        fontSize=10,
+        textColor=colors.HexColor('#2d3748'),
+        spaceAfter=10,
+        alignment=TA_CENTER
+    )
+
+    banner = Table([[Paragraph(title, title_style)]], colWidths=[7.5 * inch])
+    banner.setStyle(TableStyle([
+        ('BACKGROUND', (0, 0), (-1, -1), colors.HexColor('#f7f9ff')),
+        ('LINEABOVE', (0, 0), (-1, 0), 2.5, accent_color),
+        ('LINEBELOW', (0, 0), (-1, 0), 1.5, accent_color),
+        ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+        ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+        ('LEFTPADDING', (0, 0), (-1, -1), 12),
+        ('RIGHTPADDING', (0, 0), (-1, -1), 12),
+        ('TOPPADDING', (0, 0), (-1, -1), 10),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 10)
+    ]))
+
+    story.append(banner)
+    story.append(Paragraph(subtitle, subtitle_style))
+    story.append(Paragraph(summary_text, summary_style))
+    story.append(Paragraph(f'Generated: {generated_at}', subtitle_style))
+    story.append(Spacer(1, 0.15 * inch))
+
+
+def normalize_disposition(value):
+    """Normalize disposition values so different formats are treated consistently."""
+    if pd.isna(value):
+        return ""
+    return str(value).strip().replace(' ', '_').upper()
+
+
+def get_success_mask(df):
+    """Return a boolean mask for successful calls."""
+    if 'disposition' not in df.columns:
+        return pd.Series(False, index=df.index)
+    normalized_dispositions = df['disposition'].apply(normalize_disposition)
+    return normalized_dispositions.isin({'ANSWERED', 'ANSWER', 'CALL_COMPLETED'})
+
+
+def get_incoming_call_mask(df):
+    """Return a boolean mask for incoming calls."""
+    if 'call_direction' not in df.columns:
+        return pd.Series(False, index=df.index)
+    return df['call_direction'].astype(str).str.strip().str.lower().isin({'in', 'incoming', 'inbound'})
+
+
 @app.route('/')
 def index():
     """Display the upload form and list of uploaded files"""
@@ -139,13 +209,17 @@ def success_calls(filename):
     try:
         df = pd.read_csv(filepath)
         
-        # Filter successful calls (CALL_COMPLETED disposition)
-        success_df = df[df['disposition'] == 'CALL_COMPLETED'].copy()
+        success_mask = get_success_mask(df)
+        incoming_mask = get_incoming_call_mask(df)
+        success_df = df[success_mask].copy()
         
         # Get basic statistics
         total_calls = len(df)
-        success_count = len(success_df)
+        success_count = int(success_mask.sum())
+        failed_count = int((~success_mask).sum())
+        incoming_calls = int(incoming_mask.sum())
         success_rate = (success_count / total_calls * 100) if total_calls > 0 else 0
+        failed_rate = (failed_count / total_calls * 100) if total_calls > 0 else 0
         
         # Calculate success by direction
         success_by_direction = success_df['call_direction'].value_counts().to_dict()
@@ -174,7 +248,10 @@ def success_calls(filename):
         stats = {
             'total_calls': total_calls,
             'success_count': success_count,
+            'failed_count': failed_count,
             'success_rate': f'{success_rate:.2f}%',
+            'failed_rate': f'{failed_rate:.2f}%',
+            'incoming_calls': incoming_calls,
             'avg_duration': f'{avg_duration:.2f}s',
             'by_direction': success_by_direction,
             'top_destinations': top_destinations,
@@ -234,13 +311,13 @@ def call_dashboard(filename):
         df['hour'] = df['start_time_parsed'].dt.hour
         calls_by_hour = df['hour'].value_counts().sort_index().to_dict()
         
-        # Success rate
-        success_calls = len(df[df['disposition'] == 'CALL_COMPLETED'])
+        success_mask = get_success_mask(df)
+        incoming_mask = get_incoming_call_mask(df)
+        success_calls = int(success_mask.sum())
+        failed_calls = int((~success_mask).sum())
         success_rate = (success_calls / total_calls * 100) if total_calls > 0 else 0
-        
-        # Failed calls
-        failed_calls = len(df[df['disposition'] == 'FAILED'])
         failed_rate = (failed_calls / total_calls * 100) if total_calls > 0 else 0
+        incoming_calls = int(incoming_mask.sum())
         
         # Average duration
         if 'bill_sec' in df.columns:
@@ -270,6 +347,7 @@ def call_dashboard(filename):
             'success_rate': f'{success_rate:.2f}%',
             'failed_calls': failed_calls,
             'failed_rate': f'{failed_rate:.2f}%',
+            'incoming_calls': incoming_calls,
             'avg_duration': f'{avg_duration:.2f}s',
             'disposition_counts': disposition_counts,
             'direction_counts': direction_counts,
@@ -303,8 +381,11 @@ def pdf_dashboard(filename):
         
         # Calculate statistics
         total_calls = len(df)
-        success_calls = len(df[df['disposition'] == 'CALL_COMPLETED'])
-        failed_calls = len(df[df['disposition'] == 'FAILED'])
+        success_mask = get_success_mask(df)
+        incoming_mask = get_incoming_call_mask(df)
+        success_calls = int(success_mask.sum())
+        failed_calls = int((~success_mask).sum())
+        incoming_calls = int(incoming_mask.sum())
         success_rate = (success_calls / total_calls * 100) if total_calls > 0 else 0
         failed_rate = (failed_calls / total_calls * 100) if total_calls > 0 else 0
         
@@ -347,11 +428,17 @@ def pdf_dashboard(filename):
             fontName='Helvetica-Bold'
         )
         
-        # Title
-        story.append(Paragraph('📊 CALL ANALYTICS DASHBOARD REPORT', title_style))
-        story.append(Paragraph(f'File: {filename}', styles['Normal']))
-        story.append(Paragraph(f'Generated: {datetime.now().strftime("%Y-%m-%d %H:%M:%S")}', styles['Normal']))
-        story.append(Spacer(1, 0.3*inch))
+        # Title and summary banner
+        generated_at = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+        build_report_banner(
+            story,
+            'CALL ANALYTICS DASHBOARD REPORT',
+            f'File: {filename}',
+            f'Total Calls: {total_calls} | Success: {success_calls} | Failed: {failed_calls} | Incoming: {incoming_calls}',
+            colors.HexColor('#667eea'),
+            styles,
+            generated_at
+        )
         
         # Key Metrics Section
         story.append(Paragraph('KEY METRICS', heading_style))
@@ -360,6 +447,7 @@ def pdf_dashboard(filename):
             ['Total Calls Triggered', str(total_calls)],
             ['Success Calls', str(success_calls)],
             ['Failed Calls', str(failed_calls)],
+            ['Incoming Calls Received', str(incoming_calls)],
             ['Success Rate', f'{success_rate:.2f}%'],
             ['Failed Rate', f'{failed_rate:.2f}%'],
             ['Average Duration', f'{avg_duration:.2f}s'],
@@ -446,9 +534,14 @@ def pdf_success(filename):
         
         # Calculate statistics
         total_calls = len(df)
-        success_df = df[df['disposition'] == 'CALL_COMPLETED'].copy()
-        success_count = len(success_df)
+        success_mask = get_success_mask(df)
+        incoming_mask = get_incoming_call_mask(df)
+        success_df = df[success_mask].copy()
+        success_count = int(success_mask.sum())
+        failed_count = int((~success_mask).sum())
+        incoming_calls = int(incoming_mask.sum())
         success_rate = (success_count / total_calls * 100) if total_calls > 0 else 0
+        failed_rate = (failed_count / total_calls * 100) if total_calls > 0 else 0
         
         if 'bill_sec' in success_df.columns:
             avg_duration = success_df['bill_sec'].mean()
@@ -483,11 +576,17 @@ def pdf_success(filename):
             fontName='Helvetica-Bold'
         )
         
-        # Title
-        story.append(Paragraph('✅ SUCCESS CALLS ANALYSIS REPORT', title_style))
-        story.append(Paragraph(f'File: {filename}', styles['Normal']))
-        story.append(Paragraph(f'Generated: {datetime.now().strftime("%Y-%m-%d %H:%M:%S")}', styles['Normal']))
-        story.append(Spacer(1, 0.3*inch))
+        # Title and summary banner
+        generated_at = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+        build_report_banner(
+            story,
+            'SUCCESS CALLS ANALYSIS REPORT',
+            f'File: {filename}',
+            f'Total Calls: {total_calls} | Success: {success_count} | Failed: {failed_count} | Incoming: {incoming_calls}',
+            colors.HexColor('#28a745'),
+            styles,
+            generated_at
+        )
         
         # Key Metrics Section
         story.append(Paragraph('KEY METRICS', heading_style))
@@ -495,7 +594,10 @@ def pdf_success(filename):
             ['Metric', 'Value'],
             ['Total Calls Triggered', str(total_calls)],
             ['Success Calls', str(success_count)],
+            ['Failed Calls', str(failed_count)],
+            ['Incoming Calls Received', str(incoming_calls)],
             ['Success Rate', f'{success_rate:.2f}%'],
+            ['Failed Rate', f'{failed_rate:.2f}%'],
             ['Average Duration', f'{avg_duration:.2f}s']
         ]
         
